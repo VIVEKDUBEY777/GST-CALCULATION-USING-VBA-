@@ -1,0 +1,120 @@
+
+
+    Dim wsData As Worksheet
+    Dim wsSum As Worksheet
+    Dim lastRow As Long
+    Dim i As Long
+    Dim m As Integer
+    Dim qt As Integer
+    Dim rngTotals As Range
+    
+    Set wsData = ThisWorkbook.Sheets("Data")
+    On Error Resume Next
+    Application.DisplayAlerts = False
+    If WorksheetExists("Summary") Then
+        ThisWorkbook.Sheets("Summary").Delete
+    End If
+    Application.DisplayAlerts = True
+    On Error GoTo 0
+    Set wsSum = ThisWorkbook.Sheets.Add(After:=wsData)
+    wsSum.Name = "Summary"
+    
+    ' Find last row in Data
+    lastRow = wsData.Cells(wsData.Rows.Count, "A").End(xlUp).Row
+    
+    ' Ensure Total column (E) exists and fill formula =C*D
+    wsData.Cells(1, 5).Value = "Total"
+    For i = 2 To lastRow
+        wsData.Cells(i, 5).Formula = "=C" & i & "*D" & i
+    Next i
+    
+    ' Monthly totals
+    wsSum.Range("A1").Value = "Period"
+    wsSum.Range("B1").Value = "Amount"
+    For m = 1 To 12
+        wsSum.Cells(m + 1, 1).Value = Format(DateSerial(2000, m, 1), "mm - mmm")
+        wsSum.Cells(m + 1, 2).Formula = "=SUMPRODUCT((MONTH(Data!$B$2:$B$" & lastRow & ")=" & m & ")*(Data!$E$2:$E$" & lastRow & "))"
+    Next m
+    
+    Dim qNames(1 To 4) As String
+    qNames(1) = "Q1 (Jan-Mar)"
+    qNames(2) = "Q2 (Apr-Jun)"
+    qNames(3) = "Q3 (Jul-Sep)"
+    qNames(4) = "Q4 (Oct-Dec)"
+    
+    Dim rowOff As Long
+    rowOff = 15
+    wsSum.Cells(rowOff - 1, 1).Value = "Quarter"
+    wsSum.Cells(rowOff - 1, 2).Value = "Amount"
+    For qt = 1 To 4
+        Dim months As String
+        Select Case qt
+            Case 1: months = "1,2,3"
+            Case 2: months = "4,5,6"
+            Case 3: months = "7,8,9"
+            Case 4: months = "10,11,12"
+        End Select
+        wsSum.Cells(rowOff + qt - 1, 1).Value = qNames(qt)
+        wsSum.Cells(rowOff + qt - 1, 2).Formula = "=SUMPRODUCT(((MONTH(Data!$B$2:$B$" & lastRow & ")=" & Replace(months, ",", ")+ (MONTH(Data!$B$2:$B$" & lastRow & ")=") & "))* (Data!$E$2:$E$" & lastRow & "))"
+    Next qt
+    
+    ' Half-yearly
+    Dim hRow As Long
+    hRow = rowOff + 6
+    wsSum.Cells(hRow - 1, 1).Value = "Half"
+    wsSum.Cells(hRow, 1).Value = "H1 (Jan-Jun)"
+    wsSum.Cells(hRow + 1, 1).Value = "H2 (Jul-Dec)"
+    wsSum.Cells(hRow, 2).Formula = "=SUMPRODUCT(( (MONTH(Data!$B$2:$B$" & lastRow & ")=1)+(MONTH(Data!$B$2:$B$" & lastRow & ")=2)+(MONTH(Data!$B$2:$B$" & lastRow & ")=3)+(MONTH(Data!$B$2:$B$" & lastRow & ")=4)+(MONTH(Data!$B$2:$B$" & lastRow & ")=5)+(MONTH(Data!$B$2:$B$" & lastRow & ")=6) )*(Data!$E$2:$E$" & lastRow & "))"
+    wsSum.Cells(hRow + 1, 2).Formula = "=SUMPRODUCT(( (MONTH(Data!$B$2:$B$" & lastRow & ")=7)+(MONTH(Data!$B$2:$B$" & lastRow & ")=8)+(MONTH(Data!$B$2:$B$" & lastRow & ")=9)+(MONTH(Data!$B$2:$B$" & lastRow & ")=10)+(MONTH(Data!$B$2:$B$" & lastRow & ")=11)+(MONTH(Data!$B$2:$B$" & lastRow & ")=12) )*(Data!$E$2:$E$" & lastRow & "))"
+    
+    ' Yearly, GST and Grand Total
+    Dim yRow As Long
+    yRow = hRow + 4
+    wsSum.Cells(yRow - 1, 1).Value = "Metric"
+    wsSum.Cells(yRow, 1).Value = "Yearly Sales"
+    wsSum.Cells(yRow, 2).Formula = "=SUM(Data!$E$2:$E$" & lastRow & ")"
+    wsSum.Cells(yRow + 1, 1).Value = "GST 18%"
+    wsSum.Cells(yRow + 1, 2).Formula = "=ROUND(B" & yRow & "*0.18,2)"
+    wsSum.Cells(yRow + 2, 1).Value = "Grand Total (incl. GST)"
+    wsSum.Cells(yRow + 2, 2).Formula = "=ROUND(B" & yRow & "+B" & yRow + 1 & ",2)"
+    
+    ' Create Pie Chart for Monthly Sales
+    Dim cht As ChartObject
+    Dim pc As Chart
+    Dim rngLabels As Range
+    Dim rngData As Range
+    
+    Set rngLabels = wsSum.Range(wsSum.Cells(2, 1), wsSum.Cells(13, 1))
+    Set rngData = wsSum.Range(wsSum.Cells(2, 2), wsSum.Cells(13, 2))
+    
+    Set cht = wsSum.ChartObjects.Add(Left:=300, Top:=10, Width:=350, Height:=200)
+    Set pc = cht.Chart
+    pc.ChartType = xlPie
+    pc.SetSourceData Source:=Union(rngData, rngLabels)
+    pc.HasTitle = True
+    pc.ChartTitle.Text = "Monthly Sales Distribution"
+    
+    ' Quarterly Pie Chart
+    Set rngLabels = wsSum.Range(wsSum.Cells(rowOff, 1), wsSum.Cells(rowOff + 3, 1))
+    Set rngData = wsSum.Range(wsSum.Cells(rowOff, 2), wsSum.Cells(rowOff + 3, 2))
+    Set cht = wsSum.ChartObjects.Add(Left:=300, Top:=230, Width:=350, Height:=200)
+    Set pc = cht.Chart
+    pc.ChartType = xlPie
+    pc.SetSourceData Source:=Union(rngData, rngLabels)
+    pc.HasTitle = True
+    pc.ChartTitle.Text = "Quarterly Sales Distribution"
+    
+    MsgBox "Summary sheet created with totals and charts.", vbInformation
+End Sub
+
+' Helper: test if sheet exists
+Function WorksheetExists(sName As String) As Boolean
+    Dim ws As Worksheet
+    WorksheetExists = False
+    For Each ws In ThisWorkbook.Worksheets
+        If ws.Name = sName Then
+            WorksheetExists = True
+            Exit Function
+        End If
+    Next ws
+End Function
